@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import FrameEngine from '@magic-spells/frame-engine';
+import PhysicsEngine from '@magic-spells/physics-engine';
 import { installDomStubs, StubElement } from './element-stub.js';
 import { MorphEngine } from './morph-engine-stub.js';
 
@@ -29,6 +30,7 @@ import {
 	velocityToSpring,
 	VELOCITY_BOOST,
 	FRAME_MS,
+	TRAVEL,
 } from '../src/sheet-engine.js';
 
 installDomStubs();
@@ -254,20 +256,20 @@ test('show during a dismissal retargets onto the entrance rest frame', async (t)
 
 test('hide-to-show reversals start at the exact painted exit frame and settle at rest', async (t) => {
 	for (const [label, effect, exitEffect, expectedBackdropBefore, expectedFirstProgress] of [
-		['slide to slide', 'slide', 'slide', 0.34964792986009613, 0.40716959970012173],
+		['slide to slide', 'slide', 'slide', 0.41432734502204577, 0.4453857433920888],
 		[
 			'slide entrance with fade-scale exit',
 			'slide',
 			'fade-scale',
-			0.3841362972160001,
-			0.40716959970012173,
+			0.4453857433920888,
+			0.4453857433920888,
 		],
 		[
 			'fade-scale entrance with slide exit',
 			'fade-scale',
 			'slide',
-			0.34964792986009613,
-			0.40716959970012173,
+			0.41432734502204577,
+			0.4453857433920888,
 		],
 	]) {
 		const frames = captureFrames(t);
@@ -296,7 +298,7 @@ test('hide-to-show reversals start at the exact painted exit frame and settle at
 		);
 		assert.equal(
 			changes.at(-1).progress,
-			0.3841362972160001,
+			0.4453857433920888,
 			`${label} reaches the pinned pre-reversal painted progress`
 		);
 
@@ -1310,10 +1312,10 @@ test('short snap hops cap flick energy without changing a normal hop', async (t)
 		measured.push(await settle(span, flick));
 	}
 	assert.deepEqual(measured, [
-		{ span: 240, flick: 1.5, overshoot: 7.215, reversals: 1, frameCount: 33 },
-		{ span: 5, flick: 0.5, overshoot: 0.2778, reversals: 1, frameCount: 32 },
-		{ span: 1.5, flick: 1.5, overshoot: 0.0833, reversals: 1, frameCount: 32 },
-		{ span: 1, flick: 3, overshoot: 0.0556, reversals: 1, frameCount: 32 },
+		{ span: 240, flick: 1.5, overshoot: 6.8376, reversals: 1, frameCount: 33 },
+		{ span: 5, flick: 0.5, overshoot: 0.2153, reversals: 1, frameCount: 31 },
+		{ span: 1.5, flick: 1.5, overshoot: 0.0646, reversals: 1, frameCount: 31 },
+		{ span: 1, flick: 3, overshoot: 0.0431, reversals: 1, frameCount: 31 },
 	]);
 });
 
@@ -2270,11 +2272,12 @@ test('a side return paints a distinct pose on every spring frame after a hard fl
 		},
 		{
 			frameCount: 11,
-			paintedFrames: 9,
-			distinctPoses: 9,
-			maxProgress: 0.998623,
-			first: 'translate3d(14.7716px, 0px, 0px) scale(1)',
-			last: 'translate3d(0.5507px, 0px, 0px) scale(1)',
+			paintedFrames: 11,
+			distinctPoses: 11,
+			maxProgress: 0.998366,
+			// The spring's first frame is its start: the exact pose the finger left.
+			first: 'translate3d(20px, 0px, 0px) scale(1)',
+			last: 'translate3d(0.6538px, 0px, 0px) scale(1)',
 		}
 	);
 	engine.destroy();
@@ -2313,7 +2316,7 @@ test('a side return spends a harder flick rather than swallowing it', async (t) 
 	const [still, gentle, hard] = [await measure(0), await measure(1), await measure(3)];
 	assert.deepEqual(
 		{ still, gentle, hard },
-		{ still: 18, gentle: 16, hard: 14 },
+		{ still: 19, gentle: 17, hard: 16 },
 		'a 120px pull spends its release velocity across a measurable range of run lengths'
 	);
 	// Stated as an ordering too, so a retune that keeps three distinct numbers but
@@ -2361,7 +2364,10 @@ test('a downward flick moves toward its snap from the very first frame', async (
 	drainFrames(frames);
 	await settle;
 
-	assert.ok(heights[0] < 600, `the first frame already closes on the snap (${heights[0]})`);
+	// The spring paints its start first, so the first frame that MOVES is the
+	// second — and it must already be heading for the snap, not away from it.
+	assert.equal(heights[0], 600, 'the first frame is the release pose');
+	assert.ok(heights[1] < 600, `the first step already closes on the snap (${heights[1]})`);
 	assert.ok(Math.min(...heights) < 480, 'the flick carries the panel past its destination');
 	assert.ok(Math.min(...heights) > 440, 'but only by a breath');
 	assert.equal(dialog.style.height, '480px');
@@ -2872,43 +2878,47 @@ test('every preset is damped enough that nothing wobbles', () => {
 });
 
 /**
- * Mirrors the physics-engine integrator and the engine's early-settle detector
- * so spring tuning can be asserted without a browser. Verified against measured
- * browser runs: these numbers match real settle times to within a frame.
+ * Runs a preset on the real PhysicsEngine, at 60fps, through the engine's
+ * early-settle detector, so spring tuning can be asserted without a browser.
+ * Driving the real spring rather than a copy of its math is the point: the copy
+ * this replaced mirrored physics-engine 1's integrator and kept passing after
+ * 2.0 changed the solver underneath it.
  *
  * `t90` is the time to 90% of travel. Springs front-load their motion, so that
  * is what governs perceived speed — tuning on settle time alone once produced a
  * 350ms entrance that reached 90% in 100ms and read as a snap, not a movement.
  * @param {{attraction: number, friction: number}} preset - Spring preset.
- * @returns {{frames: number, ms: number, t90: number|null, maxProgress: number, early: boolean}} Run summary.
+ * @returns {{ms: number, t90: number|null, maxProgress: number, early: boolean}} Run summary.
  */
-function simulateSpring({ attraction, friction }) {
-	// Mirrors the engine: travel and both settle epsilons must match sheet-engine.js
-	const travel = 100;
-	let position = 0;
-	let velocity = 0;
+function simulateSpring(preset) {
+	const queue = [];
+	const raf = globalThis.requestAnimationFrame;
+	globalThis.requestAnimationFrame = (fn) => queue.push(fn);
+	const spring = new PhysicsEngine(preset);
+	// The detector's epsilons must match sheet-engine.js.
+	let ms = 0;
 	let last = 0;
 	let settleCount = 0;
 	let maxProgress = 0;
 	let t90 = null;
-
-	for (let frame = 1; frame <= 900; frame++) {
-		velocity += (travel - position) * attraction;
-		velocity *= 1 - friction;
-		position += velocity;
-		maxProgress = Math.max(maxProgress, position / travel);
-		if (t90 === null && position >= 0.9 * travel) t90 = Math.round(frame * 16.66);
-
-		if (Math.abs(position - travel) < 0.3 && Math.abs(position - last) < 0.15) {
-			if (++settleCount >= 2) {
-				return { frames: frame, ms: Math.round(frame * 16.66), t90, maxProgress, early: true };
-			}
+	let early = false;
+	spring.on('change', ({ position }) => {
+		maxProgress = Math.max(maxProgress, position / TRAVEL);
+		if (t90 === null && position >= 0.9 * TRAVEL) t90 = ms;
+		if (Math.abs(position - TRAVEL) < 0.3 && Math.abs(position - last) < 0.15) {
+			if (++settleCount >= 2) early = true;
 		} else {
 			settleCount = 0;
 		}
 		last = position;
+	});
+	spring.animateTo(0, TRAVEL);
+	for (let frame = 0; frame < 900 && queue.length && !early; frame++) {
+		ms = Math.round(frame * FRAME_MS);
+		queue.shift()(frame * FRAME_MS);
 	}
-	return { frames: 900, ms: 14994, t90, maxProgress, early: false };
+	globalThis.requestAnimationFrame = raf;
+	return { ms, t90, maxProgress, early };
 }
 
 test('spring presets land in their timing budgets', () => {
@@ -2935,7 +2945,7 @@ test('spring presets land in their timing budgets', () => {
 		// arrival's weight rather than snapping back. High attraction was tried
 		// repeatedly and rejected every time — 0.42 (t90 67ms) and 0.28 (t90
 		// 117ms) both read as too abrupt, whatever their overshoot. What that
-		// costs is the bounce: at a=0.07 the pull is too weak to carry much
+		// costs is the bounce: at a=0.065 the pull is too weak to carry much
 		// momentum past the target, so friction at 0.34 leaves well under 1%.
 		morphBack: { ms: [470, 570], t90: [170, 240], overshoot: [0.008, 0.02] },
 	};
@@ -2977,7 +2987,7 @@ test('spring presets land in their timing budgets', () => {
 		'growing out of the trigger bounces harder than returning to it'
 	);
 	// The blob pair follows exit-against-entrance on SETTLE only. It does not on
-	// t90 — the return reaches 90% at 233ms against the arrival's 167ms — and
+	// t90 — the return reaches 90% at 200ms against the arrival's 183ms — and
 	// that is a deliberate exception rather than drift. Every tuning that made
 	// the return quicker off the line needed a high attraction (0.28, 0.42), and
 	// each was rejected on sight as too abrupt for a panel collapsing back into

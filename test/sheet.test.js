@@ -1041,7 +1041,9 @@ elementTest('a hide dispatched during a profile morph releases the park before t
 	drainFrames(frames);
 
 	assert.equal(engine.state, 'hidden');
-	assert.notEqual(exitTransforms[0], transformAtHideStart);
+	// [0] is the spring's start pose; [1] is its first step, which a park still
+	// held would have refused to paint.
+	assert.notEqual(exitTransforms[1], transformAtHideStart);
 });
 
 /**
