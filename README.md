@@ -1,6 +1,6 @@
 # @magic-spells/sheet
 
-**~22.9 kB** gzipped (`dist/sheet.min.js`, with dialog-panel and all three engines bundled) plus **~2.0 kB** for `dist/sheet.min.css`. The build measures both from the real artifacts into `demo/dist/sizes.json`, so the demo shows the exact figure.
+**~26.3 kB** gzipped (`dist/sheet.min.js`, with dialog-panel and all three engines bundled) plus **~2.0 kB** for `dist/sheet.min.css`. The build measures both from the real artifacts into `demo/dist/sizes.json`, so the demo shows the exact figure.
 
 Gesture-driven edge sheets and floating cards built on a real native `<dialog>` through `@magic-spells/dialog-panel`. This package adds spring motion, bottom-sheet snap points, drag/flick policy, and responsive presentation profiles.
 
@@ -36,7 +36,7 @@ dialog-panel is a **peer dependency** because it must stay a singleton — it re
 
 Physics Engine and Frame Engine are **hard runtime dependencies** — installed automatically, never imported by you. They stay external in the ESM build (your bundler resolves them) and are bundled into the UMD.
 
-The package ships two entry points and no CommonJS build: `dist/sheet.esm.js` for anything with a module graph, and `dist/sheet.min.js` — a UMD carrying every JavaScript dependency — for a plain `<script>` tag. Loading the ESM file in a browser with no bundler needs an import map covering dialog-panel and the engines (the [demo](./demo/index.html) does exactly that), or just use the UMD.
+The package ships two entry points and no CommonJS build: `dist/sheet.esm.js` for anything with a module graph, and `dist/sheet.min.js` — a UMD carrying every JavaScript dependency — for a plain `<script>` tag. Loading the ESM file in a browser with no bundler needs an import map covering dialog-panel, the engines, and `@magic-spells/event-emitter` (which physics-engine 2 imports) (the [demo](./demo/index.html) does exactly that), or just use the UMD.
 
 ### Without a bundler
 
@@ -284,12 +284,12 @@ Motion ships tuned per phase and needs no configuration. Both dials move togethe
 
 | Phase | attraction | friction | settle | 90% of travel |
 | --- | --- | --- | --- | --- |
-| entrance | `0.055` | `0.32` | ~483ms | ~267ms |
-| exit | `0.3` | `0.56` | ~267ms | ~133ms |
-| snap | `0.065` | `0.3` | ~566ms | ~200ms |
-| rest | `0.15` | `0.455` | ~333ms | ~167ms |
+| entrance | `0.045` | `0.32` | ~500ms | ~283ms |
+| exit | `0.197` | `0.56` | ~283ms | ~133ms |
+| snap | `0.054` | `0.3` | ~566ms | ~217ms |
+| rest | `0.11` | `0.455` | ~350ms | ~183ms |
 
-`snap` settles with a small (~2.4%) overshoot so a hard flick visibly carries further than a slow release; `rest` returns a side sheet to its single width, where overshoot would open a gap at the screen edge.
+`snap` settles with a small (~2.3%) overshoot so a hard flick visibly carries further than a slow release; `rest` returns a side sheet to its single width, where overshoot would open a gap at the screen edge.
 
 To dial the feel without forking the component:
 
@@ -303,6 +303,8 @@ sheet.spring = null; // back to the presets
 ```
 
 The pair governs how the sheet **arrives** — exits and snaps keep their presets, so leaving stays brisk whatever you set. Both values are exclusive of `0` and `1`; anything else is ignored. Lower values are slower and looser; higher, faster and tighter.
+
+Since 0.2.1 the spring is `@magic-spells/physics-engine` 2, which solves it exactly rather than stepping it per frame. The same pair now runs a little springier: to keep a pair you tuned on 0.2.0, keep friction and lower attraction by about a fifth for a soft pair (`0.08 0.36` becomes `0.064 0.36`), nearer a third for a stiff one (the exit preset went `0.3` to `0.197`).
 
 ## CSS Custom Properties
 
@@ -338,7 +340,7 @@ Set tokens on `:root`, a panel, or another ancestor.
 | `--sheet-trigger-return-duration` | `280ms` | How long the trigger takes to pop back in after a close that never morphed back into it. `0` (set by `prefers-reduced-motion`) restores instantly |
 | `--sheet-trigger-return-easing` | `cubic-bezier(0.34, 1.4, 0.64, 1)` | Easing for that pop; overshoots on purpose |
 | `--sheet-backdrop-progress` | written per frame | Read-only. Drives the overlay from the dismissal zone; always `0`–`1` |
-| `--sheet-progress` | written per frame | Read-only. Exactly what was painted — a bottom sheet publishes its snap breath up to ~`1.024`, no other profile exceeds `1` |
+| `--sheet-progress` | written per frame | Read-only. Exactly what was painted — a bottom sheet publishes its snap breath up to ~`1.023`, no other profile exceeds `1` |
 
 The three transport surfaces stack adjacently and deliberately low: dialog-panel's scrim at `--dialog-backdrop-z-index` (`1000`), the panel at `1001`, the blob at `1002`. If something paints over the sheet, raise the trio together, by as little as clears the offender — extreme values recreate the whole-page compositor re-sort flicker this scale exists to avoid.
 

@@ -4,7 +4,7 @@
 
 - `npm run build` — production Vite builds for ESM and minified UMD; deliberately no CommonJS build
 - `npm run dev` or `npm run serve` — watch ESM into `demo/dist`, serve `demo/` on port 3066
-- `npm test` — DOM-free `node:test` suite
+- `npm test` — DOM-free `node:test` suite, entered through `test/all.test.js`
 - `npm run lint` / `npm run format` — ESLint / Prettier
 - `npm run prepublishOnly` — rebuild before publishing
 
@@ -134,7 +134,7 @@ Traps, each shipped once:
 
 #### No seed may outrun the spring that receives it
 
-The seed scales as `1/span`, so short runs are explosive. All three velocity-taking runs cap at `terminalSeed(preset, distance) = distance × attraction / friction` — the velocity the spring could have built for itself over that distance:
+The seed scales as `1/span`, so short runs are explosive. All three velocity-taking runs cap at `terminalSeed(preset, distance) = distance × attraction / friction` — about the velocity the spring could have built for itself over that distance. The exact solver's true terminal velocity divides by `-ln(1 - friction)`, 1.2–1.5× tighter; that was measured on physics-engine 2 and rejected — it swallowed every hard flick (harder throws stopped snapping, returning and leaving sooner). **The caps are softer than 0.2.0's.** They scale with attraction, which the physics-engine 2 carry-over lowered — snap −17%, rest −27%, exit −34% — so a hard flick that hits a cap lands later than it did (a capped snap hop overshoots 4.3% of the hop instead of 5.6%; capped returns and exits arrive two to three frames later). Flicks below the caps are unaffected. Whether to restore the old caps is an open tuning decision:
 
 - `settleTo` → `SNAP_VELOCITY_LIMIT = terminalSeed(snap, TRAVEL)`. A snap hop can be ~1px; uncapped, an ordinary flick through it overshot 85px. Capping (rather than declaring short hops velocity-free) leaves normal flicks unchanged.
 - `returnToRest` → `terminalSeed(rest, TRAVEL - start)` — the distance *this* run has left. Do not drop the `/ friction` term: written as the bare attraction impulse the cap swallowed every flick and all releases returned in identical time. The suite asserts the spread across velocities **and its ordering**.
@@ -213,14 +213,16 @@ Saying nothing keeps symmetry: leaving mirrors arriving. Neither is in `#profile
 
 | Preset | attraction | friction | settle | t90 | max `p` |
 | --- | --- | --- | --- | --- | --- |
-| `entrance` | 0.055 | 0.32 | ~483ms | ~267ms | 1.000 |
-| `exit` | 0.30 | 0.56 | ~267ms | ~133ms | 1.000 |
-| `snap` | 0.065 | 0.3 | ~566ms | ~200ms | **1.024** |
-| `rest` | 0.15 | 0.455 | ~333ms | ~167ms | 1.000 |
+| `entrance` | 0.045 | 0.32 | ~500ms | ~283ms | 1.001 |
+| `exit` | 0.197 | 0.56 | ~283ms | ~133ms | 1.000 |
+| `snap` | 0.054 | 0.3 | ~566ms | ~217ms | **1.023** |
+| `rest` | 0.11 | 0.455 | ~350ms | ~183ms | 1.001 |
 
-`snap` matches `../bottom-sheet` and is deliberately loose: the 2.4% overshoot is the room that makes a flick legible (tighter tuning absorbed release velocity within a frame), and it is why the snap keyframes carry explicit frames past their destination. `rest` exists because a snapless profile has no room to overshoot — its track ends flush at an edge — and splitting the preset alone wasn't enough, which is why the paint clamp above exists.
+**physics-engine 2 re-expressed every preset.** It solves the spring exactly instead of stepping it once per frame, and the same dials are springier there (old `snap` numbers: 4.6% overshoot instead of 2.4%) because the old step oscillated slower than its attraction implies. The carry-over keeps friction — it alone sets the decay envelope, identical in both solvers — and lowers attraction until the oscillation frequency matches the old step's (`θ² + ln(1 − friction)²/4`, θ the old step's per-frame angle). Overshoot is unchanged; settle and t90 moved by at most one frame, the first-frame attraction kick the old step gave and an exact solution does not. That parity is at 60 Hz: 0.2.0's stepper ran springier at higher refresh rates, so on a 120 Hz screen the change is larger. Do not "restore" the old attraction values — on the exact solver they overshoot every budget. The `morph`/`morphBack` pair got the same treatment (MorphEngine ≥ 0.4.3 runs physics-engine 2 too).
 
-The numbers are asserted in `test/sheet-engine.test.js` via a simulation of the integrator plus the early-settle detector, matching browser runs to within a frame. Overshoot budgets are asserted **per preset**, so `snap`'s breath cannot cover another phase drifting loose.
+`snap` matches `../bottom-sheet` and is deliberately loose: the 2.3% overshoot is the room that makes a flick legible (tighter tuning absorbed release velocity within a frame), and it is why the snap keyframes carry explicit frames past their destination. `rest` exists because a snapless profile has no room to overshoot — its track ends flush at an edge — and splitting the preset alone wasn't enough, which is why the paint clamp above exists.
+
+The numbers are asserted in `test/sheet-engine.test.js` by running each preset on the **real** PhysicsEngine (stubbed `requestAnimationFrame`, 60fps) through a restatement of the early-settle detector. It used to be a hand-kept copy of physics-engine 1's integrator, which kept passing after 2.0 changed the solver underneath it — never mirror another package's math in a test. Overshoot budgets are asserted **per preset**, so `snap`'s breath cannot cover another phase drifting loose.
 
 #### Public override
 
@@ -407,8 +409,10 @@ The element-stub harness installs global `HTMLElement`/`window`/`document`/`cust
 
 **Assert the exact number, not a bound the bug also satisfies.** The flush-exit bug lived a whole release under `>=` lower bounds a flush exit also passed; those tests now assert `size + EXIT_CUSHION`, and a pure-builder test pins the runway per profile and mode. "It moved far enough" deserves suspicion; "it moved exactly this far" catches an off-by-an-inset.
 
-The DOM-free suite cannot see CSS/engine geometry drift, so occasionally check the chain in a browser: force-measure each profile's resting box and confirm the engine's derived gap matches the CSS. A **backgrounded tab runs no `requestAnimationFrame`**, so no spring motion is observable through automation — check geometry statically and leave motion to the integrator simulation, which matches browser runs to within a frame.
+The DOM-free suite cannot see CSS/engine geometry drift, so occasionally check the chain in a browser: force-measure each profile's resting box and confirm the engine's derived gap matches the CSS. A **backgrounded tab runs no `requestAnimationFrame`**, so no spring motion is observable through automation — check geometry statically and leave motion to the suite, which runs the real spring at 60fps.
 
-`test/package.json` points the `node --test test/` directory argument at `all.test.js`, which imports every suite.
+physics-engine 2 emits its first `change` at elapsed 0 — the start position, before anything moves (1.x painted nothing on its first frame). Wall-clock timing is the same, but a test that inspects "the first frame" sees the start pose: assert on the first frame that moves.
+
+`npm test` runs `node --test test/all.test.js`, which imports `element-stub.js` first and then every suite — so a new test file runs only once it is imported there. Never point it at the `test/` directory: Node then also runs each file on its own, where a suite's static imports link `src/` (and the real MorphEngine) before `element-stub.js` registers the stub hook — every suite ran twice and nine blob tests failed against the real engine.
 
 `dist-smoke.test.js` reads `dist/` and **executes** the artifacts rather than inspecting them: it pins the shipped file list to exactly `sheet.esm.js` and `sheet.min.js`, checks both expose the same seven named exports, and asserts the split — the ESM keeps dialog-panel (as a `from`-less side-effect import, which the singleton rule requires stay external) and the engines as bare imports, the UMD bundles them all. The UMD runs in a CommonJS-shaped `node:vm` sandbox on purpose (as ESM it would take its global branch and assert nothing about what a consumer receives). Skips cleanly when `dist/` has not been built.
