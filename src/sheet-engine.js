@@ -79,10 +79,10 @@ const EFFECT_BLUR = { 'fade-scale': 8, 'slide-fade': 4 };
  * 100ms and read as a snap rather than a movement. Both numbers are tracked:
  *
  *              settle   t90    max progress
- *   entrance    500ms   283ms   1.000
+ *   entrance    500ms   283ms   1.001
  *   exit        283ms   133ms   1.000  — leaving is brisker than arriving
  *   snap        566ms   217ms   1.023  — the only phase allowed to breathe
- *   rest        350ms   183ms   1.000
+ *   rest        350ms   183ms   1.001
  *
  * `morph` and `morphBack` tune the trigger BLOB rather than this engine's own
  * spring — a `morph-trigger` panel is flown by MorphEngine, so neither is ever
@@ -106,7 +106,7 @@ const EFFECT_BLUR = { 'fade-scale': 8, 'slide-fade': 4 };
  * arrives, which is the same rule `exit` follows against `entrance` above.
  *
  * Settle figures come from the suite, which runs each preset on the real
- * PhysicsEngine through THIS engine's early-settle detector; MorphEngine's own
+ * PhysicsEngine through a restatement of THIS engine's early-settle detector; MorphEngine's own
  * settle test may differ by a frame or two. Overshoot and t90 are properties of
  * the spring and transfer exactly.
  *
@@ -116,7 +116,8 @@ const EFFECT_BLUR = { 'fade-scale': 8, 'slide-fade': 4 };
  * over by keeping friction (it alone sets the decay envelope, identical in both)
  * and lowering attraction until the oscillation matches the old step's. Overshoot
  * is unchanged; settle and t90 moved by at most a frame, the first-frame kick the
- * old step gave and an exact solution does not.
+ * old step gave and an exact solution does not. That holds at 60 Hz; the old
+ * step ran springier at higher refresh rates, so at 120 Hz the change is larger.
  *
  * `snap` is deliberately the loose one, matching bottom-sheet. A flick has to
  * have somewhere to GO: with a tightly damped snap the release velocity is
@@ -148,8 +149,13 @@ const SPRING_PRESETS = {
  * An exact spring's true terminal velocity divides by `-ln(1 - friction)`
  * instead, 1.2-1.5x tighter across these presets. That was measured and
  * rejected: it swallowed every hard flick, so a harder throw no longer snapped,
- * returned, or left any sooner. Dividing by friction is what the old per-frame
- * step's seed amounted to, so the caps still sit where every flick was tuned.
+ * returned, or left any sooner.
+ *
+ * The caps are softer than 0.2.0's. They scale with attraction, which moving to
+ * physics-engine 2 lowered, so they shrank with it — snap 17%, rest 27%, exit
+ * 34% — and a hard flick that hits one lands later than it did: a capped snap
+ * hop overshoots 4.3% of the hop instead of 5.6%. Flicks below the caps are
+ * unaffected.
  *
  * Stated once because both cappers below need exactly this quantity and got it
  * from the same argument. Writing it out twice already went wrong once — the
@@ -1691,7 +1697,7 @@ class SheetEngine extends EventEmitter {
 		// expression: v=1 and v=3 both returned in exactly 200ms. At the terminal
 		// velocity a 120px pull spreads 300 / 267 / 250ms across v = 0 / 1 / 3 and
 		// still paints every frame — the deepest pull with the hardest flick peaks
-		// at p = 1.0005 for one frame, about the 1.0004 the preset overshoots by
+		// at p = 1.0005 for one frame, below the 1.0008 the preset overshoots by
 		// unaided.
 		const velocityCeiling = terminalSeed(SPRING_PRESETS.rest, TRAVEL - start);
 		return _.#animate(start, TRAVEL, Math.min(velocity, velocityCeiling));

@@ -36,7 +36,7 @@ dialog-panel is a **peer dependency** because it must stay a singleton — it re
 
 Physics Engine and Frame Engine are **hard runtime dependencies** — installed automatically, never imported by you. They stay external in the ESM build (your bundler resolves them) and are bundled into the UMD.
 
-The package ships two entry points and no CommonJS build: `dist/sheet.esm.js` for anything with a module graph, and `dist/sheet.min.js` — a UMD carrying every JavaScript dependency — for a plain `<script>` tag. Loading the ESM file in a browser with no bundler needs an import map covering dialog-panel and the engines (the [demo](./demo/index.html) does exactly that), or just use the UMD.
+The package ships two entry points and no CommonJS build: `dist/sheet.esm.js` for anything with a module graph, and `dist/sheet.min.js` — a UMD carrying every JavaScript dependency — for a plain `<script>` tag. Loading the ESM file in a browser with no bundler needs an import map covering dialog-panel, the engines, and `@magic-spells/event-emitter` (which physics-engine 2 imports) (the [demo](./demo/index.html) does exactly that), or just use the UMD.
 
 ### Without a bundler
 
@@ -304,7 +304,7 @@ sheet.spring = null; // back to the presets
 
 The pair governs how the sheet **arrives** — exits and snaps keep their presets, so leaving stays brisk whatever you set. Both values are exclusive of `0` and `1`; anything else is ignored. Lower values are slower and looser; higher, faster and tighter.
 
-Since 0.2.1 the spring is `@magic-spells/physics-engine` 2, which solves it exactly rather than stepping it per frame. The same pair now runs a little springier: to keep a pair you tuned on 0.2.0, keep friction and lower attraction by about a fifth (`0.08 0.36` becomes `0.064 0.36`).
+Since 0.2.1 the spring is `@magic-spells/physics-engine` 2, which solves it exactly rather than stepping it per frame. The same pair now runs a little springier: to keep a pair you tuned on 0.2.0, keep friction and lower attraction by about a fifth for a soft pair (`0.08 0.36` becomes `0.064 0.36`), nearer a third for a stiff one (the exit preset went `0.3` to `0.197`).
 
 ## CSS Custom Properties
 

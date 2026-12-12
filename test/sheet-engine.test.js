@@ -325,6 +325,13 @@ test('hide-to-show reversals start at the exact painted exit frame and settle at
 			expectedFirstProgress,
 			`${label} first published reversal progress continues from the painted floor`
 		);
+		// [0] is the floor itself, which any mapping returns at p = 0. The first
+		// frame that moves is what pins floor + (1 - floor) * p.
+		assert.equal(
+			reversalChanges[1].progress,
+			0.4563636617330807,
+			`${label} first moved reversal frame maps p above the floor`
+		);
 		assert.equal(reversalChanges.at(-1).progress, 1, `${label} publishes progress 1 at settle`);
 		assert.equal(engine.backdropProgress, 1, `${label} backdrop reaches 1 at settle`);
 		assert.deepEqual({ ...dialog.style }, rest, `${label} settles at the exact open rest frame`);
@@ -2946,7 +2953,7 @@ test('spring presets land in their timing budgets', () => {
 		// repeatedly and rejected every time — 0.42 (t90 67ms) and 0.28 (t90
 		// 117ms) both read as too abrupt, whatever their overshoot. What that
 		// costs is the bounce: at a=0.065 the pull is too weak to carry much
-		// momentum past the target, so friction at 0.34 leaves well under 1%.
+		// momentum past the target, so friction at 0.34 leaves about 1.2%.
 		morphBack: { ms: [470, 570], t90: [170, 240], overshoot: [0.008, 0.02] },
 	};
 
