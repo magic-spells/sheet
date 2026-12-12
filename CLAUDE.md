@@ -4,7 +4,7 @@
 
 - `npm run build` — production Vite builds for ESM and minified UMD; deliberately no CommonJS build
 - `npm run dev` or `npm run serve` — watch ESM into `demo/dist`, serve `demo/` on port 3066
-- `npm test` — DOM-free `node:test` suite
+- `npm test` — DOM-free `node:test` suite, entered through `test/all.test.js`
 - `npm run lint` / `npm run format` — ESLint / Prettier
 - `npm run prepublishOnly` — rebuild before publishing
 
@@ -409,6 +409,6 @@ The element-stub harness installs global `HTMLElement`/`window`/`document`/`cust
 
 The DOM-free suite cannot see CSS/engine geometry drift, so occasionally check the chain in a browser: force-measure each profile's resting box and confirm the engine's derived gap matches the CSS. A **backgrounded tab runs no `requestAnimationFrame`**, so no spring motion is observable through automation — check geometry statically and leave motion to the integrator simulation, which matches browser runs to within a frame.
 
-`test/package.json` points the `node --test test/` directory argument at `all.test.js`, which imports every suite.
+`npm test` runs `node --test test/all.test.js`, which imports `element-stub.js` first and then every suite. Never point it at the `test/` directory: Node then also runs each file on its own, where a suite's static imports link `src/` (and the real MorphEngine) before `element-stub.js` registers the stub hook — every suite ran twice and nine blob tests failed against the real engine.
 
 `dist-smoke.test.js` reads `dist/` and **executes** the artifacts rather than inspecting them: it pins the shipped file list to exactly `sheet.esm.js` and `sheet.min.js`, checks both expose the same seven named exports, and asserts the split — the ESM keeps dialog-panel (as a `from`-less side-effect import, which the singleton rule requires stay external) and the engines as bare imports, the UMD bundles them all. The UMD runs in a CommonJS-shaped `node:vm` sandbox on purpose (as ESM it would take its global branch and assert nothing about what a consumer receives). Skips cleanly when `dist/` has not been built.
