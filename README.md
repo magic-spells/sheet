@@ -304,7 +304,7 @@ sheet.spring = null; // back to the presets
 
 The pair governs how the sheet **arrives** — exits and snaps keep their presets, so leaving stays brisk whatever you set. Both values are exclusive of `0` and `1`; anything else is ignored. Lower values are slower and looser; higher, faster and tighter.
 
-Since 0.2.1 the spring is `@magic-spells/physics-engine` 2, which solves it exactly rather than stepping it per frame. The same pair now runs a little springier: to keep a pair you tuned on 0.2.0, keep friction and lower attraction by about a fifth for a soft pair (`0.08 0.36` becomes `0.064 0.36`), nearer a third for a stiff one (the exit preset went `0.3` to `0.197`).
+Since 0.3.0 the spring is `@magic-spells/physics-engine` 2, which solves it exactly rather than stepping it per frame. The same pair now runs a little springier: to keep a pair you tuned on 0.2.0, keep friction and lower attraction by about a fifth for a soft pair (`0.08 0.36` becomes `0.064 0.36`), nearer a third for a stiff one (the exit preset went `0.3` to `0.197`).
 
 ## CSS Custom Properties
 
