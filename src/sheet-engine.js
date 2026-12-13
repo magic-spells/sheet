@@ -3,8 +3,8 @@ import FrameEngine from '@magic-spells/frame-engine';
 import { MorphEngine } from '@magic-spells/morph-engine';
 import EventEmitter from './event-emitter.js';
 
-// PhysicsEngine integrates once per 60fps frame — its `velocity` is units per
-// frame, not per millisecond. DragGesture reports px/ms, so every release
+// PhysicsEngine measures time in 60fps frames — its `velocity` is units per
+// 16.66ms frame, not per millisecond. DragGesture reports px/ms, so every release
 // velocity handed to the spring has to cross this scale first. Getting it wrong
 // is silent: the spring still runs, it just settles at ~17x the wrong speed.
 const FRAME_MS = 16.66;
@@ -79,18 +79,18 @@ const EFFECT_BLUR = { 'fade-scale': 8, 'slide-fade': 4 };
  * 100ms and read as a snap rather than a movement. Both numbers are tracked:
  *
  *              settle   t90    max progress
- *   entrance    483ms   267ms   1.000
- *   exit        267ms   133ms   1.000  — leaving is brisker than arriving
- *   snap        566ms   200ms   1.024  — the only phase allowed to breathe
- *   rest        333ms   167ms   1.000
+ *   entrance    500ms   283ms   1.001
+ *   exit        283ms   133ms   1.000  — leaving is brisker than arriving
+ *   snap        566ms   217ms   1.023  — the only phase allowed to breathe
+ *   rest        350ms   183ms   1.001
  *
  * `morph` and `morphBack` tune the trigger BLOB rather than this engine's own
  * spring — a `morph-trigger` panel is flown by MorphEngine, so neither is ever
  * handed to `#spring`:
  *
  *              settle   t90    max progress
- *   morph       583ms   133ms   1.118  — growing out of the trigger, deliberately loose
- *   morphBack   317ms   150ms   1.000  — returning to it, no bounce at all
+ *   morph       550ms   183ms   1.056  — growing out of the trigger, deliberately loose
+ *   morphBack   533ms   200ms   1.012  — returning to it, barely a breath
  *
  * Both used to be one inherited number. Saying nothing in MorphEngine's
  * constructor took its default of 0.1 / 0.32, which put an 5.9% overshoot on BOTH
@@ -101,24 +101,28 @@ const EFFECT_BLUR = { 'fade-scale': 8, 'slide-fade': 4 };
  * a trigger is the one motion in this package with somewhere to put a bounce: the
  * panel is arriving, nothing is waiting on it, and the overshoot reads as the
  * thing springing open. Going back is a dismissal — the user is done, and a
- * wobble on the way out reads as the UI dawdling. So `morph` roughly doubles the
- * breath it had (5.9% -> 11.8%, and a second crossing, so it reads as a bounce
- * rather than a single settle) while `morphBack` removes it entirely and lands
- * brisker than it arrives, which is the same rule `exit` follows against
- * `entrance` above.
+ * wobble on the way out reads as the UI dawdling. So `morph` keeps a real
+ * bounce while `morphBack` keeps barely a breath and settles sooner than it
+ * arrives, which is the same rule `exit` follows against `entrance` above.
  *
- * The t90s are near-identical (133 / 150ms), so this is a change of character,
- * not of pace: the return is not sluggish, it just does not overshoot.
+ * Settle figures come from the suite, which runs each preset on the real
+ * PhysicsEngine through a restatement of THIS engine's early-settle detector; MorphEngine's own
+ * settle test may differ by a frame or two. Overshoot and t90 are properties of
+ * the spring and transfer exactly.
  *
- * Settle figures come from the suite's integrator simulation, which models THIS
- * engine's early-settle detector; MorphEngine's own settle test may differ by a
- * frame or two. Overshoot and t90 are properties of the shared integrator and
- * transfer exactly.
+ * physics-engine 2 solves the spring exactly instead of stepping it once per
+ * frame, and the same dials mean a springier spring there: the old step
+ * oscillated slower than its attraction implies. So every preset was carried
+ * over by keeping friction (it alone sets the decay envelope, identical in both)
+ * and lowering attraction until the oscillation matches the old step's. Overshoot
+ * is unchanged; settle and t90 moved by at most a frame, the first-frame kick the
+ * old step gave and an exact solution does not. That holds at 60 Hz; the old
+ * step ran springier at higher refresh rates, so at 120 Hz the change is larger.
  *
  * `snap` is deliberately the loose one, matching bottom-sheet. A flick has to
  * have somewhere to GO: with a tightly damped snap the release velocity is
  * absorbed within a frame and every settle looks the same however hard it was
- * thrown. The 2.4% overshoot is the room that makes a flick legible.
+ * thrown. The 2.3% overshoot is the room that makes a flick legible.
  *
  * `rest` exists only because a side sheet cannot borrow that room. Its drag
  * track ends flush against the screen edge with no keyframe beyond it, so
@@ -128,19 +132,30 @@ const EFFECT_BLUR = { 'fade-scale': 8, 'slide-fade': 4 };
  * one, so it keeps the tight tuning instead.
  */
 const SPRING_PRESETS = {
-	entrance: { attraction: 0.055, friction: 0.32 },
-	exit: { attraction: 0.3, friction: 0.56 },
-	snap: { attraction: 0.065, friction: 0.3 },
-	rest: { attraction: 0.15, friction: 0.455 },
-	morph: { attraction: 0.07, friction: 0.28 },
-	morphBack: { attraction: 0.08, friction: 0.34 },
+	entrance: { attraction: 0.045, friction: 0.32 },
+	exit: { attraction: 0.197, friction: 0.56 },
+	snap: { attraction: 0.054, friction: 0.3 },
+	rest: { attraction: 0.11, friction: 0.455 },
+	morph: { attraction: 0.059, friction: 0.28 },
+	morphBack: { attraction: 0.065, friction: 0.34 },
 };
 
 /**
- * The fastest seed a release may hand a spring: the velocity that spring could
- * build for itself under a constant attraction over `distance`, held until
- * friction balanced it. In the seed's pre-damping units that terminal velocity
- * is the attraction impulse divided by the friction removing it.
+ * The fastest seed a release may hand a spring: about the velocity that spring
+ * could build for itself under a constant attraction over `distance`, held until
+ * friction balanced it — the attraction impulse divided by the friction removing
+ * it.
+ *
+ * An exact spring's true terminal velocity divides by `-ln(1 - friction)`
+ * instead, 1.2-1.5x tighter across these presets. That was measured and
+ * rejected: it swallowed every hard flick, so a harder throw no longer snapped,
+ * returned, or left any sooner.
+ *
+ * The caps are softer than 0.2.0's. They scale with attraction, which moving to
+ * physics-engine 2 lowered, so they shrank with it — snap 17%, rest 27%, exit
+ * 34% — and a hard flick that hits one lands later than it did: a capped snap
+ * hop overshoots 4.3% of the hop instead of 5.6%. Flicks below the caps are
+ * unaffected.
  *
  * Stated once because both cappers below need exactly this quantity and got it
  * from the same argument. Writing it out twice already went wrong once — the
@@ -168,7 +183,7 @@ const SNAP_VELOCITY_LIMIT = terminalSeed(SPRING_PRESETS.snap, TRAVEL);
 // deep drag makes the span small — exactly the short-run explosion the snap cap
 // exists for, reached from the other direction. A 373px centred dialog dragged
 // to a logical 10px has 28px of fade-scale runway left; a 2px/ms flick across it
-// seeds ~131 units into a spring whose own terminal velocity is ~54.
+// seeds ~131 units into a spring capped at ~35.
 //
 // Capping is the fix rather than widening exitTravel's floor. The floor is
 // genuinely the extent still showing, and raising it to the resting size would
@@ -328,7 +343,7 @@ const MIN_SPRING_SPAN = 1;
  *   startSize`, because its keyframes are rebuilt per run to span exactly that
  *   hop — and on every downward snap that segment is negative.
  *
- * The integrator is linear, so dividing by the signed segment traces the same
+ * The spring is linear, so dividing by the signed segment traces the same
  * path as running the spring in pixel space from `startSize` to `targetSize`
  * with the raw per-frame velocity. There is deliberately no default span:
  * handing a snap settle the resting size was the original bug, and it arrived
@@ -1680,10 +1695,10 @@ class SheetEngine extends EventEmitter {
 		// The cap is deliberately not tighter than the argument allows. Tuned down
 		// to the bare attraction impulse it left zero overshoot but also zero
 		// expression: v=1 and v=3 both returned in exactly 200ms. At the terminal
-		// velocity a 120px pull spreads 300 / 267 / 233ms across v = 0 / 1 / 3 and
+		// velocity a 120px pull spreads 300 / 267 / 250ms across v = 0 / 1 / 3 and
 		// still paints every frame — the deepest pull with the hardest flick peaks
-		// at p = 1.001, one frame, which is below the 1.0001 the preset overshoots
-		// by unaided.
+		// at p = 1.0005 for one frame, below the 1.0008 the preset overshoots by
+		// unaided.
 		const velocityCeiling = terminalSeed(SPRING_PRESETS.rest, TRAVEL - start);
 		return _.#animate(start, TRAVEL, Math.min(velocity, velocityCeiling));
 	}

@@ -122,9 +122,23 @@ class DialogPanel extends HTMLElement {
 		};
 		_.addEventListener('click', _.#handlers.click);
 
-		// Handle backdrop click - detect clicks outside dialog bounds
-		// This works because clicks on ::backdrop still fire on the dialog element
+		// Handle backdrop click - detect clicks outside dialog bounds.
+		//
+		// ::backdrop has no DOM node, so a click on it is dispatched on the
+		// dialog element itself: e.target === dialog. That is the first
+		// test. It is not sufficient on its own — a click on the dialog's
+		// own padding or border also targets the dialog — so the click must
+		// additionally land outside the dialog's box.
+		//
+		// The rect test is not sufficient on its own either. A descendant
+		// can paint outside the dialog's box — a position: fixed child, a
+		// nested full-viewport overlay, a popover anchored past the edge —
+		// and its clicks bubble up here with coordinates in the viewport
+		// margins. Judged by coordinates alone those read as backdrop
+		// clicks and dismiss the host. A descendant target can never be a
+		// backdrop click, whatever its coordinates.
 		_.#handlers.dialogClick = (e) => {
+			if (e.target !== _.#dialog) return;
 			const rect = _.#dialog.getBoundingClientRect();
 			const clickedOutside =
 				e.clientX < rect.left ||
@@ -138,8 +152,17 @@ class DialogPanel extends HTMLElement {
 		};
 		_.#dialog.addEventListener('click', _.#handlers.dialogClick);
 
-		// Handle escape key - intercept native cancel and animate close
+		// Handle escape key - intercept native cancel and animate close.
+		//
+		// Escape on a modal dialog fires `cancel` on the dialog element
+		// itself: e.target === dialog, always. But `cancel` bubbles, and
+		// descendants fire it too — an <input type="file"> when the user
+		// dismisses the OS file picker (Chrome 113+, Safari 16.4+,
+		// Firefox 91+), a nested <dialog> on its own Escape. Treated as
+		// Escape those dismiss the host, so a descendant's cancel is left
+		// alone: not swallowed, not stopped, and the panel stays open.
 		_.#handlers.cancel = (e) => {
+			if (e.target !== _.#dialog) return;
 			e.preventDefault();
 			e.stopPropagation();
 			_.hide();

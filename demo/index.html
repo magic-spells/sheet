@@ -41,6 +41,7 @@
 			{
 				"imports": {
 					"@magic-spells/dialog-panel": "./vendor/dialog-panel.esm.js",
+					"@magic-spells/event-emitter": "./vendor/event-emitter.esm.js",
 					"@magic-spells/frame-engine": "./vendor/frame-engine.esm.js",
 					"@magic-spells/morph-engine": "./vendor/morph-engine.esm.js",
 					"@magic-spells/physics-engine": "./vendor/physics-engine.esm.js"
@@ -2269,14 +2270,14 @@ panel.addEventListener(<span class="hl-val">'beforeShow'</span>, (event) =&gt; e
 						<span class="lab-group-title" id="lab-spring-title">Spring · entrances only</span>
 						<label class="lab-dial">
 							<span class="lab-dial-name">Attraction · travel speed</span>
-							<span class="lab-value" id="lab-attraction-val">0.055</span>
+							<span class="lab-value" id="lab-attraction-val">0.045</span>
 							<input
 								type="range"
 								id="lab-attraction"
 								min="0.01"
 								max="0.4"
-								step="0.005"
-								value="0.055"
+								step="0.001"
+								value="0.045"
 								aria-label="Spring attraction" />
 						</label>
 						<label class="lab-dial">
@@ -4055,8 +4056,8 @@ sheet.hide();</pre>
 			// entrance spring's numbers on screen next to a blob that never uses
 			// them — the dials would read as an override that is not in force.
 			const LAB_SPRING_DEFAULTS = {
-				entrance: { attraction: '0.055', friction: '0.32' },
-				morph: { attraction: '0.07', friction: '0.28' },
+				entrance: { attraction: '0.045', friction: '0.32' },
+				morph: { attraction: '0.059', friction: '0.28' },
 			};
 
 			const seedSpringDials = () => {
